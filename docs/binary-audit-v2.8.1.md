@@ -73,6 +73,8 @@ This creates a high-risk remote root access path using a credential verifier emb
 
 The same startup script changes mounts, launches web and vendor services, changes PWM state, disables the stock GUI processes and starts the custom native GUI. It is not a harmless asset installer.
 
+The upstream `install.sh` launches `post_init.sh` in the background after installing the archive, so the Telnet bootstrap is part of the normal installation path, not merely an unused script. The installer also downloads with curl's TLS verification disabled (`-k`), accepts an archive after only `tar -tzf` succeeds, and extracts it without an independent checksum/signature check or a path traversal audit. It may download its curl binary over plain HTTP.
+
 ## 5. Additional security review required
 
 - The native GUI contains a `wget --no-check-certificate` command for notification image retrieval.
