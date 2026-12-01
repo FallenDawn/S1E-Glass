@@ -64,7 +64,7 @@ def main() -> None:
 
     digest = sha256(archive_path)
     (out / "SHA256SUMS").write_text(
-        f"{digest}  {ARCHIVE}\\n{sha256(version_path)}  version.json\\n", encoding="utf-8")
+        f"{digest}  {ARCHIVE}\n{sha256(version_path)}  version.json\n", encoding="utf-8")
     audit = {
         "upstream": "oopuuu/AqaraS1E-Custom-GUI",
         "upstream_ref": "main",
