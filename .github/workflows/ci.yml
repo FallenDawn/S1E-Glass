@@ -1,0 +1,119 @@
+name: S1E Glass CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      require_full_firmware:
+        description: Require firmware/build.sh and fail if it is missing
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s1e-glass-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit-upstream:
+    name: Audit upstream runtime bundle
+    runs-on: ubuntu-24.04
+    outputs:
+      upstream_version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch and audit upstream archive
+        id: meta
+        run: |
+          python3 scripts/fetch_upstream.py --output-dir dist/upstream
+          VERSION="$(python3 -c 'import json; print(json.load(open("dist/upstream/version.json"))["version"])')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Create runtime distribution
+        run: |
+          mkdir -p dist/package
+          cp dist/upstream/s1e_custom_gui_latest.tar.gz dist/package/
+          cp dist/upstream/version.json dist/package/
+          cp dist/upstream/audit.json dist/package/
+          cp dist/upstream/SHA256SUMS dist/package/
+          cat > dist/package/UPSTREAM-NOTICE.txt <<'EOF'
+          This package wraps an unmodified upstream runtime archive.
+          Upstream: https://github.com/oopuuu/AqaraS1E-Custom-GUI
+          Refer to upstream for license and asset notices.
+          This is not a NAND firmware image.
+          EOF
+          VERSION="${{ steps.meta.outputs.version }}"
+          tar -czf "dist/s1e-glass-runtime-${VERSION}.tar.gz" -C dist/package .
+          sha256sum "dist/s1e-glass-runtime-${VERSION}.tar.gz" > "dist/s1e-glass-runtime-${VERSION}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s1e-glass-runtime-${{ steps.meta.outputs.version }}
+          path: |
+            dist/s1e-glass-runtime-*.tar.gz
+            dist/s1e-glass-runtime-*.sha256
+            dist/upstream/audit.json
+          if-no-files-found: error
+          retention-days: 30
+
+  full-firmware:
+    name: Full firmware build (source/toolchain required)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check firmware build entry point
+        id: gate
+        shell: bash
+        run: |
+          if [[ ! -x firmware/build.sh ]]; then
+            if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.require_full_firmware }}" == "true" ]]; then
+              echo "::error::firmware/build.sh is missing. Runtime packaging is not a full firmware build."
+              exit 1
+            fi
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Full firmware stage is not configured yet; runtime audit/package job remains active."
+            exit 0
+          fi
+          echo "available=true" >> "$GITHUB_OUTPUT"
+      - name: Build firmware
+        if: steps.gate.outputs.available == 'true'
+        run: |
+          mkdir -p dist/firmware
+          firmware/build.sh dist/firmware
+          test -n "$(find dist/firmware -maxdepth 1 -type f -print -quit)" || {
+            echo "::error::Build script produced no firmware artifacts."
+            exit 1
+          }
+          (cd dist/firmware && sha256sum * > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.available == 'true'
+        with:
+          name: s1e-glass-full-firmware
+          path: dist/firmware/*
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish runtime release
+    runs-on: ubuntu-24.04
+    needs: audit-upstream
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: s1e-glass-runtime-${{ needs.audit-upstream.outputs.upstream_version }}
+          path: release-assets
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
