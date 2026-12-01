@@ -37,7 +37,15 @@ archive and helper scripts, but no native GUI source tree or complete firmware b
 
 ## Device inventory
 
-Run these read-only commands on the panel and keep the output private:
+A read-only collector is provided at `scripts/collect_device_inventory.sh`. Run it on the panel and inspect the output locally before sharing:
+
+```sh
+sh collect_device_inventory.sh
+```
+
+It writes `/tmp/s1e-glass-inventory.txt` and does not upload anything. Keep the output private until you have redacted device identifiers and any sensitive values.
+
+You can also run these individual read-only commands:
 
 ```sh
 uname -a
