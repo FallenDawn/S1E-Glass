@@ -62,6 +62,11 @@ Do not publish Wi-Fi credentials, HA tokens, serial numbers, MAC addresses or ot
 - Heavy speech, media indexing and automation work should run on Home Assistant / Unraid.
 - Full firmware output is a later milestone requiring source, vendor toolchain and partition data.
 
+## Audit results
+
+- [Runtime binary and startup security audit](docs/binary-audit-v2.8.1.md)
+- [Upstream repository inventory](docs/upstream-audit.md)
+
 ## Upstream
 
 https://github.com/oopuuu/AqaraS1E-Custom-GUI
